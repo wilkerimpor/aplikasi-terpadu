@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aplikasi Terpadu</title><link rel="icon" href="logo-djbc.jpg">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px Inter,"Segoe UI",Arial,sans-serif;background:#F3F5F8;color:#1B2430}
+header{display:flex;gap:10px;align-items:center;padding:8px 14px;background:#0F2A4A;color:#fff;border-bottom:4px solid #F5C018;position:sticky;top:0;z-index:2}
+header img{width:42px;height:42px;background:#fff;border-radius:6px;object-fit:contain}header small{display:block;opacity:.8}header .r{margin-left:auto;text-align:right}
+nav{position:fixed;width:220px;top:62px;bottom:0;background:#fff;padding:10px}
+nav a{display:block;padding:12px;color:#0F2A4A;text-decoration:none;border-left:4px solid transparent}nav a.on{border-color:#F5C018;background:#F3F5F8;font-weight:700}
+main{padding:18px;max-width:1100px}.in main{margin-left:220px}
+.card{background:#fff;border-radius:8px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
+button,input,select,textarea{font:inherit;min-height:44px;padding:8px 12px;border:1px solid #c5ccd6;border-radius:6px}
+button{background:#0F2A4A;color:#fff;cursor:pointer}button:disabled{opacity:.5}
+label{display:block;margin:8px 0}label>*{display:block;width:100%}
+table{width:100%;border-collapse:collapse;background:#fff}td,th{padding:10px;border-bottom:1px solid #e3e7ed;text-align:left}
+#menu,.out #menu,.out nav,.out .r{display:none}#bar{position:fixed;top:0;left:0;height:3px;background:#F5C018;z-index:9;width:0}.busy #bar{width:80%;transition:width 4s}
+#msg{position:fixed;bottom:12px;left:12px;right:12px;background:#B3261E;color:#fff;padding:12px;border-radius:6px;z-index:9}#msg:empty{display:none}
+@media(max-width:760px){.in #menu{display:block}nav{transform:translateX(-100%);transition:.15s;z-index:3;box-shadow:2px 0 8px #0003}.open nav{transform:none}.in main{margin:0}header small{font-size:12px}
+thead{display:none}tr,td{display:block}tr{padding:8px;border-bottom:6px solid #F3F5F8}td{border:0;padding:4px}td:before{content:attr(data-l)": ";color:#5B6675}}
+</style></head>
+<body class="out"><div id="bar"></div>
+<header><button id="menu" aria-label="Menu">☰</button><img src="logo-djbc.jpg" alt="Logo Bea Cukai"><div><b>Aplikasi Terpadu</b><small>KPPBC TMP A Jakarta</small></div>
+<div class="r"><small id="who"></small><button id="keluar">Keluar</button></div></header>
+<nav id="nav"></nav><main id="isi"></main><div id="msg" role="alert"></div>
+<script src="config.js"></script><script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+const $=s=>document.querySelector(s),E=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ROLE={PENGGUNA:'Tamu',KEPALA_SEKSI:'Kepala Seksi',KEPALA_KANTOR:'Kepala Kantor',PETUGAS:'Petugas',STAFF:'Staff',ADMIN:'Admin'};
+const S=sessionStorage;let token=S.getItem('t')||'',me=JSON.parse(S.getItem('me')||'null'),cache={},seq=0,busy=0;
+const staff=()=>me&&['STAFF','ADMIN'].includes(me.role);
+function err(m){$('#msg').textContent=m;setTimeout(()=>$('#msg').textContent='',5000)}
+async function api(action,data){
+  document.body.classList.toggle('busy',++busy>0);
+  try{
+    const r=await(await fetch(CONFIG.GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token,data})})).json();
+    if(!r.ok){if(r.error.code==='AUTH')keluar();throw Error(r.error.message)}
+    return r.data;
+  }finally{document.body.classList.toggle('busy',--busy>0)}
+}
+// Tampilkan cache seketika, segarkan di latar
+function swr(action,gambar){
+  const n=++seq,c=cache[action];
+  if(c)gambar(c.d);else $('#isi').innerHTML='<div class="card">Memuat…</div>';
+  if(c&&Date.now()-c.t<30000)return;
+  api(action).then(d=>{cache[action]={d,t:Date.now()};if(n===seq&&(!c||JSON.stringify(c.d)!==JSON.stringify(d)))gambar(d)}).catch(e=>err(e.message));
+}
+const HAL={
+  beranda:['Beranda',()=>true,()=>swr('pengumuman.publik',d=>$('#isi').innerHTML='<h2>Beranda</h2>'+kartu(d))],
+  pengumuman:['Pengumuman',staff,()=>swr('pengumuman.list',gPengumuman)],
+  user:['Kelola User',staff,()=>swr('user.list',gUser)]
+};
+const kartu=d=>d.map(p=>`<div class="card"><h3>${E(p.judul)}</h3><p style="white-space:pre-line">${E(p.isi)}</p></div>`).join('')||'<div class="card">Belum ada pengumuman.</div>';
+async function tulis(btn,action,data,list,gambar){
+  btn.disabled=true;const n=seq;
+  try{const d=await api(action,data);cache={[list]:{d,t:Date.now()}};if(n===seq)gambar(d)}catch(e){err(e.message);btn.disabled=false}
+}
+function gPengumuman(d){
+  $('#isi').innerHTML=`<h2>Pengumuman</h2><form class="card" id="f"><p>Terbaca publik: jangan memuat data rahasia.</p><input type="hidden" name="id">
+  <label>Judul<input name="judul" required></label><label>Isi<textarea name="isi" rows="4" required></textarea></label>
+  <label>Urutan<input name="urutan" type="number" value="1"></label><label>Tampil<select name="tampil"><option>YA</option><option>TIDAK</option></select></label><button>Simpan</button></form>`
+  +d.map((p,i)=>`<div class="card"><b>${E(p.judul)}</b> · tampil: ${E(p.tampil)}<p><button data-u="${i}">Ubah</button> <button data-h="${i}">Hapus</button></p></div>`).join('');
+  const f=$('#f');
+  f.onsubmit=e=>{e.preventDefault();tulis(e.submitter,'pengumuman.save',Object.fromEntries(new FormData(f)),'pengumuman.list',gPengumuman)};
+  document.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const p=d[b.dataset.u];['id','judul','isi','urutan','tampil'].forEach(k=>f.elements[k].value=p[k]);f.scrollIntoView()});
+  document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>confirm('Hapus pengumuman?')&&tulis(b,'pengumuman.delete',{id:d[b.dataset.h].id},'pengumuman.list',gPengumuman));
+}
+function gUser(d){
+  const opt=(a,v)=>a.map(x=>`<option value="${x}" ${x===v?'selected':''}>${ROLE[x]||x||'-'}</option>`).join('');
+  const td=(l,h)=>`<td data-l="${l}">${h}</td>`;
+  $('#isi').innerHTML=`<h2>Kelola User</h2><p><input id="cari" placeholder="Cari nama, email, NIP, peran"></p><table><thead><tr><th>User<th>Nama<th>NIP<th>Peran<th>PKC<th>Status<th></tr></thead><tbody>`
+  +d.map(u=>`<tr data-id="${E(u.user_id)}">${td('User',E(u.email))}${td('Nama',`<input name="nama_lengkap" value="${E(u.nama_lengkap)}">`)}${td('NIP',`<input name="nip" value="${E(u.nip)}" maxlength="18">`)}${td('Peran',`<select name="role">${opt(Object.keys(ROLE),u.role)}</select>`)}${td('PKC',`<select name="pkc">${opt(['','I','II','III','IV','V','VI','VII','VIII','IX','X'],u.pkc)}</select>`)}${td('Status',`<select name="status">${opt(['Aktif','Nonaktif'],u.status)}</select>`)}<td><button>Simpan</button></tr>`).join('')+'</tbody></table>';
+  $('#cari').oninput=e=>document.querySelectorAll('tbody tr').forEach((tr,i)=>tr.hidden=!Object.values({...d[i],peran:ROLE[d[i].role]}).join(' ').toLowerCase().includes(e.target.value.toLowerCase()));
+  document.querySelectorAll('tbody button').forEach(b=>b.onclick=()=>{const tr=b.closest('tr'),x={user_id:tr.dataset.id};tr.querySelectorAll('[name]').forEach(i=>x[i.name]=i.value);tulis(b,'user.update',x,'user.list',gUser)});
+}
+function route(){
+  document.body.classList.remove('open');
+  if(!me)return login();
+  const id=location.hash.slice(2),k=HAL[id]&&HAL[id][1]()?id:'beranda';
+  document.body.className='in';
+  $('#who').textContent=me.nama_lengkap+' · '+(me.role==='PENGGUNA'&&me.nip?'User baru':ROLE[me.role])+(me.pkc?' PKC '+me.pkc:'')+' ';
+  $('#nav').innerHTML=Object.entries(HAL).filter(([,h])=>h[1]()).map(([i,h])=>`<a href="#/${i}" class="${i===k?'on':''}">${h[0]}</a>`).join('');
+  HAL[k][2]();
+}
+function masuk(r){token=r.token;me=r.me;S.setItem('t',token);S.setItem('me',JSON.stringify(me));cache={};route()}
+function keluar(){S.clear();token='';me=null;cache={};seq++;login()}
+async function login(){
+  document.body.className='out';const n=++seq;
+  $('#isi').innerHTML='<div class="card" id="login"><h2>Masuk</h2><div id="g">Menyiapkan…</div></div><div id="pub"></div>';
+  api('pengumuman.publik').then(d=>{if(n===seq)$('#pub').innerHTML=kartu(d)}).catch(e=>err(e.message));
+  try{
+    const c=await api('auth.config');while(!window.google)await new Promise(r=>setTimeout(r,100));
+    if(n!==seq)return;
+    google.accounts.id.initialize({client_id:c.clientId,callback:async({credential})=>{
+      try{const r=await api('auth.login',{idToken:credential});r.baru?daftar(r.email,credential):masuk(r)}catch(e){err(e.message)}
+    }});
+    $('#g').innerHTML='';google.accounts.id.renderButton($('#g'),{text:'signin_with',size:'large'});
+  }catch(e){err(e.message)}
+}
+function daftar(email,idToken){
+  seq++;$('#isi').innerHTML=`<form class="card" id="f"><h2>Registrasi</h2><label>Email<input value="${E(email)}" disabled></label><label>Nama<input name="nama" required></label><label>NIP (opsional)<input name="nip" pattern="\\d{18}" inputmode="numeric" title="18 digit"></label><button>Daftar</button></form>`;
+  $('#f').onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true;try{masuk(await api('auth.register',{idToken,...Object.fromEntries(new FormData(e.target))}))}catch(x){err(x.message);e.submitter.disabled=false}};
+}
+$('#menu').onclick=()=>document.body.classList.toggle('open');$('#keluar').onclick=keluar;
+addEventListener('hashchange',route);route();
+// Peran bisa berubah kapan saja: segarkan profil di latar
+if(me)api('auth.me').then(u=>{if(JSON.stringify(u)!==JSON.stringify(me)){me=u;S.setItem('me',JSON.stringify(u));cache={};route()}}).catch(e=>err(e.message));
+</script><script src="admin.js"></script></body></html>
