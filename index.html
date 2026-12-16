@@ -107,4 +107,4 @@ $('#menu').onclick=()=>document.body.classList.toggle('open');$('#keluar').oncli
 addEventListener('hashchange',route);route();
 // Peran bisa berubah kapan saja: segarkan profil di latar
 if(me)api('auth.me').then(u=>{if(JSON.stringify(u)!==JSON.stringify(me)){me=u;S.setItem('me',JSON.stringify(u));cache={};route()}}).catch(e=>err(e.message));
-</script><script src="admin.js"></script><script src="simon.js"></script></body></html>
+</script><script src="admin.js"></script><script src="simon.js"></script><script src="lpp.js"></script></body></html>
